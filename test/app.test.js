@@ -126,6 +126,7 @@ test('mixed files: converts, skips and fails each one with its reason', async ()
   await page.click('[data-filter=check]');
   assert.equal(await page.isVisible('#no-match'), true);
   const zip = await download(page, '#zip');
+  assert.equal(zip.name, 'HWP 변환기.zip');
   assert.deepEqual(Object.keys(unzipSync(zip.bytes)), ['정상.hwpx', '끝.hwpx']);
   await page.click('#clear');
   assert.equal(await page.isVisible('#empty'), true);

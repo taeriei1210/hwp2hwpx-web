@@ -1,4 +1,4 @@
-import { splitPath, reserveName, formatSize, rowState } from './lib.js?v=7755783a';
+import { splitPath, reserveName, formatSize, rowState } from './lib.js?v=e3396776';
 import { Zip, ZipPassThrough } from './vendor/fflate/fflate.js';
 
 const MAX_FILES = 100;
@@ -39,7 +39,7 @@ let engine = loadEngine();
 engine.catch(() => {}); // Reported when the user starts a conversion.
 
 function createWorker(module) {
-  const worker = new Worker('worker.js?v=7755783a', { type: 'module' });
+  const worker = new Worker('worker.js?v=e3396776', { type: 'module' });
   worker.postMessage({ module });
   return worker;
 }
@@ -222,7 +222,7 @@ async function saveZip() {
       entry.push(new Uint8Array(await blob.arrayBuffer()), true);
     }
     zip.end();
-    save(new Blob(parts, { type: 'application/zip' }), 'HWP2HWPX.zip');
+    save(new Blob(parts, { type: 'application/zip' }), 'HWP 변환기.zip');
   } catch (error) {
     console.error(error);
     notify('ZIP을 만들지 못했습니다. 파일별로 다운로드해 주세요.');
