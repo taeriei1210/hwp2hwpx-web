@@ -1,4 +1,4 @@
-import { splitPath, reserveName, formatSize } from './lib.js?v=e0d1acf5';
+import { splitPath, reserveName, formatSize, rowState } from './lib.js?v=7755783a';
 import { Zip, ZipPassThrough } from './vendor/fflate/fflate.js';
 
 const MAX_FILES = 100;
@@ -18,6 +18,7 @@ const FILTERS = {
 let items = [];
 let usedNames = new Set();
 let filter = 'all';
+let formats = ['hwpx'];
 let running = false;
 let zipping = false;
 let batch = [];
@@ -38,18 +39,46 @@ let engine = loadEngine();
 engine.catch(() => {}); // Reported when the user starts a conversion.
 
 function createWorker(module) {
-  const worker = new Worker('worker.js?v=e0d1acf5', { type: 'module' });
+  const worker = new Worker('worker.js?v=7755783a', { type: 'module' });
   worker.postMessage({ module });
   return worker;
 }
 
-function runOne(worker, file) {
+/** Draws a picture where the worker's page needs it. Pictures cannot load anything from outside. */
+async function drawPicture(blob, { left, top, width, height, matrix, src, dst, smoothing, quality }) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = new OffscreenCanvas(width, height);
+    const context = canvas.getContext('2d');
+    context.imageSmoothingEnabled = smoothing;
+    context.imageSmoothingQuality = quality;
+    const [a, b, c, d, e, f] = matrix;
+    context.setTransform(a, b, c, d, e - left, f - top);
+    context.drawImage(image, ...(src ?? []), ...dst);
+    return canvas.transferToImageBitmap();
+  } catch (error) {
+    console.error(error);
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function runOne(worker, file, wanted) {
   return new Promise((resolve) => {
+    const fail = (reason) => finish({ broken: true, results: Object.fromEntries(wanted.map((format) => [format, { state: 'fail', reason }])) });
     const finish = (result) => { clearTimeout(timer); resolve(result); };
-    const timer = setTimeout(() => finish({ state: 'fail', reason: '5분 안에 끝나지 않음', broken: true }), TIMEOUT_MS);
-    worker.onmessage = ({ data }) => finish(data);
-    worker.onerror = () => finish({ state: 'fail', reason: '변환 엔진 오류', broken: true });
-    worker.postMessage({ file });
+    const timer = setTimeout(() => fail('5분 안에 끝나지 않음'), TIMEOUT_MS);
+    worker.onmessage = async ({ data }) => {
+      if (!data.picture) { finish(data); return; }
+      const bitmap = await drawPicture(data.picture, data.placement);
+      worker.postMessage({ bitmap }, bitmap ? [bitmap] : []);
+    };
+    worker.onerror = () => fail('변환 엔진 오류');
+    worker.postMessage({ file, formats: wanted });
   });
 }
 
@@ -77,8 +106,9 @@ async function start() {
     let worker = createWorker(module);
     for (let item = queue.shift(); item; item = queue.shift()) {
       update(item, { state: 'running' });
-      const { broken, ...result } = await runOne(worker, item.file);
-      update(item, result);
+      const { broken, results, before } = await runOne(worker, item.file, formats.filter((format) => !item.results[format]));
+      Object.assign(item.results, results);
+      update(item, { before: before ?? item.before, ...rowState(item.results, formats) });
       if (broken) { worker.terminate(); worker = createWorker(module); }
     }
     worker.terminate();
@@ -96,8 +126,9 @@ function addFiles(entries) {
   for (const { file, path } of entries) {
     if (!/\.hwpx?$/i.test(file.name)) { ignored++; continue; }
     const { name, dir } = splitPath(path);
-    const isHwp = /\.hwp$/i.test(name);
-    const item = { file, name, dir, state: 'pending', reason: '', output: isHwp ? reserveName(usedNames, dir, name) : '' };
+    const names = { pdf: reserveName(usedNames, dir, name, 'pdf') };
+    if (/\.hwp$/i.test(name)) names.hwpx = reserveName(usedNames, dir, name, 'hwpx');
+    const item = { file, name, dir, names, results: {}, state: 'pending', reason: '' };
     item.row = createRow(item);
     added.push(item);
   }
@@ -160,6 +191,12 @@ for (const [button, input] of [['pick-files', 'files'], ['empty', 'files'], ['pi
 
 // ---------- Downloads ----------
 
+/** Every file made from this item, HWPX first. */
+function outputsOf(item) {
+  return ['hwpx', 'pdf'].filter((format) => item.results[format]?.blob)
+    .map((format) => ({ format, blob: item.results[format].blob, name: item.names[format], dir: item.dir }));
+}
+
 function save(blob, name) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
@@ -169,8 +206,8 @@ function save(blob, name) {
 }
 
 async function saveZip() {
-  const results = items.filter((item) => item.blob);
-  if (results.reduce((sum, item) => sum + item.blob.size, 0) > MAX_ZIP_BYTES) {
+  const outputs = items.flatMap(outputsOf);
+  if (outputs.reduce((sum, { blob }) => sum + blob.size, 0) > MAX_ZIP_BYTES) {
     notify('변환된 파일이 4GB에 가까워 ZIP 하나로 묶을 수 없습니다. 파일별로 다운로드해 주세요.');
     return;
   }
@@ -179,10 +216,10 @@ async function saveZip() {
   try {
     const parts = [];
     const zip = new Zip((error, chunk) => { if (error) throw error; parts.push(new Blob([chunk])); });
-    for (const item of results) {
-      const entry = new ZipPassThrough(item.dir ? `${item.dir}/${item.output}` : item.output);
+    for (const { blob, dir, name } of outputs) {
+      const entry = new ZipPassThrough(dir ? `${dir}/${name}` : name);
       zip.add(entry);
-      entry.push(new Uint8Array(await item.blob.arrayBuffer()), true);
+      entry.push(new Uint8Array(await blob.arrayBuffer()), true);
     }
     zip.end();
     save(new Blob(parts, { type: 'application/zip' }), 'HWP2HWPX.zip');
@@ -212,16 +249,18 @@ function drawRow(item, row = item.row) {
   const { before, after, status, action } = item.cells;
   row.dataset.state = item.state;
   before.textContent = item.before ?? '';
-  after.textContent = item.after ?? '';
+  after.textContent = item.results.hwpx?.after ?? item.results.pdf?.after ?? '';
   status.textContent = item.reason ? `${LABEL[item.state]}: ${item.reason}` : LABEL[item.state];
-  if (item.blob && !action.firstChild) {
+  const outputs = outputsOf(item);
+  if (action.childElementCount === outputs.length) return;
+  action.replaceChildren(...outputs.map(({ format, blob, name }) => {
     const button = document.createElement('button');
     button.className = 'get';
-    button.textContent = '다운로드';
-    button.setAttribute('aria-label', `${item.output} 다운로드`);
-    button.onclick = () => save(item.blob, item.output);
-    action.append(button);
-  }
+    button.textContent = outputs.length > 1 ? format.toUpperCase() : '다운로드';
+    button.setAttribute('aria-label', `${name} 다운로드`);
+    button.onclick = () => save(blob, name);
+    return button;
+  }));
 }
 
 function update(item, change) {
@@ -242,7 +281,7 @@ function summary() {
     if (!finished && batch.every((item) => item.state === 'pending')) return '변환 엔진 준비 중';
     return `${batch.length}개 중 ${finished}개 처리`;
   }
-  const converted = items.filter((item) => item.blob).length;
+  const converted = items.filter((item) => item.state === 'done' || item.state === 'check').length;
   const failed = items.filter(FILTERS.none).length;
   const pending = items.filter((item) => item.state === 'pending').length;
   if (pending === items.length) return `파일 ${pending}개`;
@@ -252,7 +291,7 @@ function summary() {
 function refresh() {
   const any = items.length > 0;
   const pending = items.some((item) => item.state === 'pending');
-  const converted = items.some((item) => item.blob);
+  const converted = items.some((item) => outputsOf(item).length);
   const scope = running ? batch : items;
 
   $('empty').hidden = any;
@@ -270,6 +309,7 @@ function refresh() {
 
   // Only one button is primary: start while files wait, ZIP once all are handled.
   const zipIsNext = converted && !pending && !running;
+  $('formats').disabled = running || zipping;
   $('start').hidden = zipIsNext;
   $('start').disabled = running || !pending;
   $('start').textContent = running ? '변환 중' : '변환 시작';
@@ -287,6 +327,15 @@ function refresh() {
 for (const button of document.querySelectorAll('[data-filter]')) {
   button.onclick = () => { filter = button.dataset.filter; refresh(); };
 }
+for (const input of document.querySelectorAll('[name=format]')) {
+  input.onchange = () => {
+    formats = input.value.split(',');
+    // Files made earlier stay; only formats that are still missing wait for the next start.
+    for (const item of items) { Object.assign(item, rowState(item.results, formats)); drawRow(item); }
+    refresh();
+  };
+}
+document.querySelector('[name=format]').checked = true; // Browsers may restore an old choice on reload.
 $('start').onclick = start;
 $('zip').onclick = saveZip;
 $('clear').onclick = () => {

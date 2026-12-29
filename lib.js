@@ -1,17 +1,32 @@
 // Pure helpers shared by the page, the worker and the tests.
 
+/**
+ * Combines the results of the chosen formats into one row state.
+ * A missing result means that format still has to be made.
+ */
+export function rowState(results, formats) {
+  const chosen = formats.map((format) => results[format]);
+  if (chosen.some((r) => !r)) return { state: 'pending', reason: '' };
+  const made = chosen.filter((r) => r.blob);
+  const failed = chosen.filter((r) => r.state === 'fail');
+  const reasons = (list) => [...new Set(list.map((r) => r.reason).filter(Boolean))].join(', ');
+  if (!made.length) return { state: failed.length ? 'fail' : 'skip', reason: reasons(failed.length ? failed : chosen) };
+  const problems = [...made.filter((r) => r.state === 'check'), ...failed];
+  return { state: problems.length ? 'check' : 'done', reason: reasons(problems) };
+}
+
 /** Splits "folder/sub/name.hwp" and normalises names typed on macOS. */
 export function splitPath(path) {
   const parts = path.normalize('NFC').split('/').filter((p) => p && p !== '.' && p !== '..');
   return { name: parts.pop() ?? '', dir: parts.join('/') };
 }
 
-/** Reserves an unused .hwpx name inside `dir`, adding " (1)", " (2)" on a clash. */
-export function reserveName(used, dir, sourceName) {
-  const base = sourceName.replace(/\.hwp$/i, '');
+/** Reserves an unused name with `extension` inside `dir`, adding " (1)", " (2)" on a clash. */
+export function reserveName(used, dir, sourceName, extension) {
+  const base = sourceName.replace(/\.hwpx?$/i, '');
   const key = (name) => `${dir}/${name}`.toLowerCase();
-  let name = `${base}.hwpx`;
-  for (let i = 1; used.has(key(name)); i++) name = `${base} (${i}).hwpx`;
+  let name = `${base}.${extension}`;
+  for (let i = 1; used.has(key(name)); i++) name = `${base} (${i}).${extension}`;
   used.add(key(name));
   return name;
 }

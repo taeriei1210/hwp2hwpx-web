@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const ROOT = new URL('./', import.meta.url);
-const FILES = ['index.html', 'style.css', 'app.js', 'lib.js', 'worker.js'];
-const LINK = /((?:style\.css|app\.js|lib\.js|worker\.js))(?:\?v=\w*)?(?=['"])/g;
+const FILES = ['index.html', 'style.css', 'app.js', 'lib.js', 'pdf.js', 'worker.js'];
+const LINK = /((?:style\.css|app\.js|lib\.js|pdf\.js|worker\.js))(?:\?v=\w*)?(?=['"])/g;
 
 export function stampedFiles() {
   const plain = FILES.map((name) => [name, fs.readFileSync(new URL(name, ROOT), 'utf8').replace(LINK, '$1')]);
