@@ -154,6 +154,16 @@ test('same names are numbered, and files added later wait for the next start', a
   await page.close();
 });
 
+test('clicking the empty area opens the file picker', async () => {
+  const page = await open();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#empty')]);
+  assert.equal(chooser.isMultiple(), true);
+  await chooser.setFiles([write('클릭.hwp', makeHwp('클릭'))]);
+  assert.deepEqual(await statuses(page), [['클릭.hwp', '대기']]);
+  assert.equal(await page.isVisible('#empty'), false);
+  await page.close();
+});
+
 test('a dropped folder and file are added with their structure', async () => {
   write('드롭/안쪽/문서.hwp', makeHwp('폴더 안'));
   const files = [path.join(dir, '드롭'), write('낱개.hwp', makeHwp('낱개'))];

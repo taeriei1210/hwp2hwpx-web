@@ -24,7 +24,9 @@ nav [aria-pressed=true] { border-color: var(--blue); color: var(--blue); }
 #clear:disabled { color: #98a3b5; cursor: default; }
 
 main { flex: 1; min-height: 0; overflow: auto; border-top: 2px solid var(--ink); }
-#empty { height: 100%; display: grid; place-content: center; background: #f6f8fc; font-size: 22px; font-weight: 600; }
+#empty { width: 100%; height: 100%; display: grid; place-content: center; background: #f6f8fc; font-size: 22px; font-weight: 600; }
+#empty:hover { background: var(--blue-soft); }
+#empty:focus-visible { outline-offset: -3px; }
 body.dragging main { outline: 3px solid var(--blue); outline-offset: -3px; background: var(--blue-soft); }
 body.dragging #empty { background: var(--blue-soft); }
 #no-match { padding: 24px 14px; color: var(--muted); }

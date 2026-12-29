@@ -149,7 +149,7 @@ addEventListener('drop', async (event) => {
   if (unreadable) notify([$('notice').textContent, '읽을 수 없는 파일이나 폴더가 있어 일부를 넣지 못했습니다.'].filter(Boolean).join('\n'));
 });
 
-for (const [button, input] of [['pick-files', 'files'], ['pick-folder', 'folder']]) {
+for (const [button, input] of [['pick-files', 'files'], ['empty', 'files'], ['pick-folder', 'folder']]) {
   $(button).onclick = () => $(input).click();
   $(input).onchange = ({ target }) => {
     const chosen = [...target.files].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
