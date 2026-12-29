@@ -1,5 +1,5 @@
 import init, { HwpDocument } from './vendor/rhwp/rhwp.js';
-import { skipReason } from './lib.js';
+import { skipReason } from './lib.js?v=e0d1acf5';
 
 // rhwp asks the host for text widths while it lays out pages.
 const context = new OffscreenCanvas(1, 1).getContext('2d');

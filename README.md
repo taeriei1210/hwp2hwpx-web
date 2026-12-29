@@ -21,6 +21,8 @@ HWP 파일을 HWPX로 바꾸는 웹앱입니다. 변환은 브라우저 안에�
 python3 -m http.server 8000
 ```
 
+`index.html`, `style.css`, `app.js`, `lib.js`, `worker.js`를 고친 뒤에는 `npm run stamp`를 실행합니다. 브라우저에 저장된 옛 파일이 새 화면과 섞이지 않도록 파일 주소의 버전을 바꿉니다.
+
 테스트는 Node.js 22 이상에서 실행합니다. 한글 파일 이름을 쓰므로 UTF-8 로캘이 필요합니다.
 
 ```bash

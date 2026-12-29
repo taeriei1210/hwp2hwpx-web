@@ -1,4 +1,4 @@
-import { splitPath, reserveName, formatSize } from './lib.js';
+import { splitPath, reserveName, formatSize } from './lib.js?v=e0d1acf5';
 import { Zip, ZipPassThrough } from './vendor/fflate/fflate.js';
 
 const MAX_FILES = 100;
@@ -38,7 +38,7 @@ let engine = loadEngine();
 engine.catch(() => {}); // Reported when the user starts a conversion.
 
 function createWorker(module) {
-  const worker = new Worker('worker.js', { type: 'module' });
+  const worker = new Worker('worker.js?v=e0d1acf5', { type: 'module' });
   worker.postMessage({ module });
   return worker;
 }

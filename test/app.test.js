@@ -11,6 +11,7 @@ import { gunzipSync } from 'node:zlib';
 import init, { HwpDocument } from '../vendor/rhwp/rhwp.js';
 import { unzipSync } from '../vendor/fflate/fflate.js';
 import { reserveName, skipReason, splitPath } from '../lib.js';
+import { stampedFiles } from '../stamp.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -39,7 +40,7 @@ before(async () => {
   await init({ module_or_path: gunzipSync(fs.readFileSync(`${ROOT}/vendor/rhwp/rhwp_bg.wasm.gz`)) });
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hwp2hwpx-'));
   server = http.createServer((req, res) => {
-    const file = path.join(ROOT, req.url === '/' ? 'index.html' : decodeURIComponent(req.url));
+    const file = path.join(ROOT, req.url === '/' ? 'index.html' : decodeURIComponent(req.url.split('?')[0]));
     if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
@@ -82,6 +83,12 @@ test('helpers', () => {
   assert.equal(skipReason(makeHwp('가')), null);
   assert.equal(skipReason(withFlag(makeHwp('가'), 2)), '암호 문서');
   assert.equal(skipReason(withFlag(makeHwp('가'), 4)), null, 'distribution documents are converted');
+});
+
+test('links carry the current version, so cached files never mix', () => {
+  for (const [name, text] of stampedFiles()) {
+    assert.equal(fs.readFileSync(`${ROOT}/${name}`, 'utf8'), text, `${name}: run "npm run stamp"`);
+  }
 });
 
 test('mixed files: converts, skips and fails each one with its reason', async () => {
@@ -183,7 +190,7 @@ test('a dropped folder and file are added with their structure', async () => {
 
 test('a result that needs checking is marked and can still be downloaded', async () => {
   const page = await open();
-  await page.route('**/worker.js', (route) => route.fulfill({ contentType: 'text/javascript', body:
+  await page.route('**/worker.js?*', (route) => route.fulfill({ contentType: 'text/javascript', body:
     "onmessage = ({ data }) => data.file && postMessage({ state: 'check', reason: '쪽수 3 → 4', before: 3, after: 4, blob: new Blob(['x']) });" }));
   await page.setInputFiles('#files', [write('확인.hwp', makeHwp('확인'))]);
   await page.click('#start');
