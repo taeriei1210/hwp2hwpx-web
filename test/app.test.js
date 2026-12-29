@@ -80,13 +80,15 @@ test('helpers', () => {
   assert.equal(reserveName(used, '가', '문서.hwp'), '문서.hwpx');
   assert.equal(skipReason(new Uint8Array([0x50, 0x4b, 3, 4])), '이미 HWPX');
   assert.equal(skipReason(makeHwp('가')), null);
+  assert.equal(skipReason(withFlag(makeHwp('가'), 2)), '암호 문서');
+  assert.equal(skipReason(withFlag(makeHwp('가'), 4)), null, 'distribution documents are converted');
 });
 
 test('mixed files: converts, skips and fails each one with its reason', async () => {
   const good = makeHwp('안녕하세요 변환 시험');
   const encrypted = (() => { const d = new HwpDocument(good); return d.exportHwpWithPassword('1234'); })();
   const paths = [
-    write('정상.hwp', good), write('암호.hwp', encrypted), write('배포용.hwp', withFlag(good, 4)),
+    write('정상.hwp', good), write('암호.hwp', encrypted),
     write('이미.hwpx', new HwpDocument(good).exportHwpx()), write('손상.hwp', good.slice(0, 1500)),
     write('빈.hwp', ''), write('가짜.hwp', 'hello'), write('끝.hwp', makeHwp('마지막 파일')),
   ];
@@ -97,16 +99,16 @@ test('mixed files: converts, skips and fails each one with its reason', async ()
   await page.click('#start');
   await finished(page);
   assert.deepEqual(await statuses(page), [
-    ['정상.hwp', '완료'], ['암호.hwp', '건너뜀: 암호 문서'], ['배포용.hwp', '건너뜀: 배포용 문서'],
+    ['정상.hwp', '완료'], ['암호.hwp', '건너뜀: 암호 문서'],
     ['이미.hwpx', '건너뜀: 이미 HWPX'], ['손상.hwp', '실패: 손상되었거나 읽을 수 없는 파일'],
     ['빈.hwp', '실패: 빈 파일'], ['가짜.hwp', '실패: 지원하지 않는 형식'], ['끝.hwp', '완료'],
   ]);
-  assert.equal(await page.textContent('#summary'), '2개 변환 완료, 6개 변환 안 됨');
+  assert.equal(await page.textContent('#summary'), '2개 변환 완료, 5개 변환 안 됨');
   const one = await download(page, '.get');
   assert.equal(one.name, '정상.hwpx');
   assert.equal(textOf(one.bytes), '안녕하세요 변환 시험');
   await page.click('[data-filter=none]');
-  assert.equal(await page.locator('#rows tr:visible').count(), 6);
+  assert.equal(await page.locator('#rows tr:visible').count(), 5);
   await page.click('[data-filter=check]');
   assert.equal(await page.isVisible('#no-match'), true);
   const zip = await download(page, '#zip');

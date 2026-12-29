@@ -29,10 +29,7 @@ export function skipReason(bytes) {
   if (!isContainer) return null;
   for (let at = 512; at + 40 <= bytes.length; at += 64) {
     if (!SIGNATURE.every((b, i) => bytes[at + i] === b)) continue;
-    const flags = bytes[at + 36];
-    if (flags & 0b010) return '암호 문서';
-    if (flags & 0b100) return '배포용 문서';
-    return null;
+    return bytes[at + 36] & 0b010 ? '암호 문서' : null;
   }
   return null;
 }
